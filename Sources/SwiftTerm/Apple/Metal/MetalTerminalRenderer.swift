@@ -3118,7 +3118,19 @@ final class MetalTerminalRenderer: NSObject, MTKViewDelegate {
     }
 
     private static func findMetallibURL() -> URL? {
-        for bundle in candidateBundles() {
+        findMetallibURL(near: nearContainers(), everywhere: Bundle.allBundles + Bundle.allFrameworks)
+    }
+
+    /// The app's own resource bundle answers first; listing every loaded
+    /// bundle and framework costs over a second on a cold iOS launch, so
+    /// `everywhere` is built only when the near containers have no metallib.
+    static func findMetallibURL(near: [Bundle], everywhere: @autoclosure () -> [Bundle]) -> URL? {
+        metallibURL(in: candidateBundles(containers: near))
+            ?? metallibURL(in: candidateBundles(containers: near + everywhere()))
+    }
+
+    private static func metallibURL(in candidates: [Bundle]) -> URL? {
+        for bundle in candidates {
             if let url = bundle.url(forResource: "default", withExtension: "metallib") {
                 return url
             }
@@ -3134,7 +3146,15 @@ final class MetalTerminalRenderer: NSObject, MTKViewDelegate {
         return nil
     }
 
+    private static func nearContainers() -> [Bundle] {
+        [Bundle.main, Bundle(for: MetalTerminalRenderer.self)]
+    }
+
     private static func candidateBundles() -> [Bundle] {
+        candidateBundles(containers: nearContainers() + Bundle.allBundles + Bundle.allFrameworks)
+    }
+
+    private static func candidateBundles(containers containerBundles: [Bundle]) -> [Bundle] {
         var bundles: [Bundle] = []
         #if SWIFT_PACKAGE
         // Deliberately not `Bundle.module`: SwiftPM's generated accessor for
@@ -3153,8 +3173,6 @@ final class MetalTerminalRenderer: NSObject, MTKViewDelegate {
         // missing bundle falls through to the next candidate instead of
         // aborting the process.
         let bundleName = "SwiftTerm_SwiftTerm.bundle"
-        let containerBundles = [Bundle.main, Bundle(for: MetalTerminalRenderer.self)]
-            + Bundle.allBundles + Bundle.allFrameworks
         for container in containerBundles {
             let urls = [
                 container.resourceURL?.appendingPathComponent(bundleName),
