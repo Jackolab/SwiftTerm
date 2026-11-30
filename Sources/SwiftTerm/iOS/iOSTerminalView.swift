@@ -1493,15 +1493,21 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         }
     }
 
+    /// Whether init builds the stock `TerminalAccessory` as the
+    /// `inputAccessoryView`. A subclass that installs its own accessory
+    /// returns false to skip building one; it is read during init.
+    open var buildsStockAccessory: Bool { true }
+
     func setupAccessoryView ()
     {
-        let short = UIDevice.current.userInterfaceIdiom == .phone
-        let ta = TerminalAccessory(frame: CGRect(x: 0, y: 0, width: frame.width, height: short ? 36 : 48),
-                                   inputViewStyle: .keyboard, container: self)
         #if !os(visionOS)
         inputAssistantItem.leadingBarButtonGroups = []
         inputAssistantItem.trailingBarButtonGroups = []
         #endif
+        guard buildsStockAccessory else { return }
+        let short = UIDevice.current.userInterfaceIdiom == .phone
+        let ta = TerminalAccessory(frame: CGRect(x: 0, y: 0, width: frame.width, height: short ? 36 : 48),
+                                   inputViewStyle: .keyboard, container: self)
         ta.sizeToFit()
         inputAccessoryView = ta
         
