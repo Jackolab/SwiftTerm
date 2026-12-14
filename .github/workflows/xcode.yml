@@ -15,7 +15,7 @@ jobs:
     runs-on: macos-15
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
 #    - name: Checkout esctest for testing
 #      uses: actions/checkout@v4
@@ -54,7 +54,7 @@ jobs:
     runs-on: macos-15
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
     - name: Stage A Thread Sanitizer Tests
       run: swift test --no-parallel --sanitize=thread --filter "TerminalLocking|SynchronizedOutput|TerminalIOPipeline"
@@ -64,7 +64,7 @@ jobs:
     runs-on: macos-15
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
     - name: Build SwiftTerm with complete concurrency checking
       run: >-
@@ -76,7 +76,7 @@ jobs:
     runs-on: macos-15
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
     - name: Build SwiftTerm benchmarks
       env:
@@ -101,7 +101,7 @@ jobs:
     container: swift:6.2-jammy
 
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
     - name: Build SwiftTerm
       run: swift build --target SwiftTerm
