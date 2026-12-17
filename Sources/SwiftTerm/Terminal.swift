@@ -522,6 +522,15 @@ open class Terminal {
         parser.currentState == .ground && readingBuffer.putbackBuffer.isEmpty
     }
 
+    /// True inside a string sequence (OSC, DCS, APC, PM, SOS), which
+    /// ends only at BEL, ST, CAN or SUB.
+    public var inStringSequence: Bool {
+        switch parser.currentState {
+        case .oscString, .apcString, .sosPmApcString, .dcsPassthrough, .dcsIgnore: return true
+        default: return false
+        }
+    }
+
     /// Drops an escape sequence or a partial UTF-8 character the stream
     /// left open, for an embedder that starts a new stream on this
     /// terminal. `resetToInitialState` keeps them: a RIS arrives through
