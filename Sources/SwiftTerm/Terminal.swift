@@ -514,6 +514,13 @@ open class Terminal {
     var allow80To132 = false
     
     public var parser: EscapeSequenceParser
+
+    /// True between sequences: the parser is in its ground state and no
+    /// partial UTF-8 character is held, so bytes fed now cannot land
+    /// inside an escape sequence or a character.
+    public var atSequenceBoundary: Bool {
+        parser.currentState == .ground && readingBuffer.putbackBuffer.isEmpty
+    }
     var kittyGraphicsState = KittyGraphicsState()
     var kittyPlacementContext: KittyPlacementContext?
     
