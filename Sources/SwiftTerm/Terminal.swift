@@ -521,6 +521,15 @@ open class Terminal {
     public var atSequenceBoundary: Bool {
         parser.currentState == .ground && readingBuffer.putbackBuffer.isEmpty
     }
+
+    /// Drops an escape sequence or a partial UTF-8 character the stream
+    /// left open, for an embedder that starts a new stream on this
+    /// terminal. `resetToInitialState` keeps them: a RIS arrives through
+    /// the parser, mid-parse.
+    public func resetParser() {
+        parser.reset()
+        readingBuffer.reset()
+    }
     var kittyGraphicsState = KittyGraphicsState()
     var kittyPlacementContext: KittyPlacementContext?
     
