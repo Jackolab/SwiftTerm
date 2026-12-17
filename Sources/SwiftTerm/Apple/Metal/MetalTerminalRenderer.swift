@@ -607,20 +607,32 @@ final class MetalTerminalRenderer: NSObject, MTKViewDelegate {
             os_signpost(.begin, log: MetalTerminalRenderer.profileLog, name: "Metal.Commit", signpostID: commitID)
         }
 #endif
+        // A layer that presents with Core Animation's transaction takes its
+        // drawable once the command buffer is scheduled, from this thread,
+        // so the frame shows in the same commit as the layer's other changes:
+        // https://developer.apple.com/documentation/quartzcore/cametallayer/presentswithtransaction
+        if (view.layer as? CAMetalLayer)?.presentsWithTransaction == true {
+            bufferPool.commit(commandBuffer: commandBuffer)
+            commandBuffer.commit()
+            commandBuffer.waitUntilScheduled()
+            drawable.present()
+            terminalView.metalRenderer(self, didPresentAt: Date())
+        } else {
 #if targetEnvironment(simulator) && (os(iOS) || os(visionOS))
-        // Simulator Metal does not expose MTLDrawable.addPresentedHandler.
-        // A scheduled presentation is the closest simulator-only signal.
-        commandBuffer.addScheduledHandler { [weak self] _ in
-            self?.recordPresentedFrame()
-        }
+            // Simulator Metal does not expose MTLDrawable.addPresentedHandler.
+            // A scheduled presentation is the closest simulator-only signal.
+            commandBuffer.addScheduledHandler { [weak self] _ in
+                self?.recordPresentedFrame()
+            }
 #else
-        drawable.addPresentedHandler { [weak self] _ in
-            self?.recordPresentedFrame()
-        }
+            drawable.addPresentedHandler { [weak self] _ in
+                self?.recordPresentedFrame()
+            }
 #endif
-        commandBuffer.present(drawable)
-        bufferPool.commit(commandBuffer: commandBuffer)
-        commandBuffer.commit()
+            commandBuffer.present(drawable)
+            bufferPool.commit(commandBuffer: commandBuffer)
+            commandBuffer.commit()
+        }
 #if canImport(os)
         if MetalTerminalRenderer.profileEnabled {
             os_signpost(.end, log: MetalTerminalRenderer.profileLog, name: "Metal.Commit", signpostID: commitID)
