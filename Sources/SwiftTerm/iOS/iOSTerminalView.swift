@@ -845,21 +845,60 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     ///  - pos: the location where this was triggered in the buffer, it used at a later point
     ///  to auto-select a word
     func showContextMenu (forRegion: CGRect, pos: Position) {
-        var items: [UIMenuItem] = []
-        
         lastLongSelect = pos
         lastLongSelectRegion = forRegion
 
-        //GAR: Declutter context menu
-        //items.append (UIMenuItem(title: "Reset", action: #selector(resetCmd)))
-        
-        // Configure the shared menu controller
-        let menuController = UIMenuController.shared
-        menuController.menuItems = items
-        
-        // Set the location of the menu in the view.
-        //let menuLocation = CGRect (origin: at, size: CGSize (width: cellDimension.width, height: cellDimension.height))
-        menuController.showMenu(from: self, rect: forRegion)
+        if #available(iOS 16.0, visionOS 1.0, *) {
+            editMenuInteraction.presentEditMenu(
+                with: UIEditMenuConfiguration(identifier: nil, sourcePoint: forRegion.origin))
+        } else {
+            UIMenuController.shared.menuItems = []
+            UIMenuController.shared.showMenu(from: self, rect: forRegion)
+        }
+    }
+
+    /// The context menu for the current selection. `suggestedActions` are
+    /// the system's own items for this view (Copy, Paste, Select, Select
+    /// All). A subclass can add to them. Not called before iOS 16.
+    open func contextMenu(suggestedActions: [UIMenuElement]) -> UIMenu? {
+        UIMenu(children: suggestedActions)
+    }
+
+    /// True while this view's context menu is on screen.
+    public var isContextMenuVisible: Bool {
+        if #available(iOS 16.0, visionOS 1.0, *) { return editMenuDelegate.isVisible }
+        return UIMenuController.shared.isMenuVisible
+    }
+
+    /// Takes this view's context menu off the screen.
+    public func hideContextMenu() {
+        if #available(iOS 16.0, visionOS 1.0, *) {
+            (editMenuInteractionStorage as? UIEditMenuInteraction)?.dismissMenu()
+        } else {
+            UIMenuController.shared.hideMenu()
+        }
+    }
+
+    // Made on first use; typed as AnyObject because a stored property
+    // cannot carry an availability of its own.
+    private var editMenuInteractionStorage: AnyObject?
+    private var editMenuDelegateStorage: AnyObject?
+
+    @available(iOS 16.0, visionOS 1.0, *)
+    var editMenuDelegate: ContextMenuDelegate {
+        if let made = editMenuDelegateStorage as? ContextMenuDelegate { return made }
+        let delegate = ContextMenuDelegate(view: self)
+        editMenuDelegateStorage = delegate
+        return delegate
+    }
+
+    @available(iOS 16.0, visionOS 1.0, *)
+    var editMenuInteraction: UIEditMenuInteraction {
+        if let made = editMenuInteractionStorage as? UIEditMenuInteraction { return made }
+        let interaction = UIEditMenuInteraction(delegate: editMenuDelegate)
+        addInteraction(interaction)
+        editMenuInteractionStorage = interaction
+        return interaction
     }
     
     // This is a position relative to the buffer
@@ -1042,8 +1081,8 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
                     selection.selectNone()
                     disableSelectionPanGesture()
                 }
-                if UIMenuController.shared.isMenuVisible {
-                    UIMenuController.shared.hideMenu()
+                if isContextMenuVisible {
+                    hideContextMenu()
                 } else {
                     let location = gestureRecognizer.location(in: gestureRecognizer.view)
                     let tapLoc = calculateTapHit(gesture: gestureRecognizer).grid
@@ -3358,7 +3397,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
 #endif
             
             if !self.selection.active {
-                UIMenuController.shared.hideMenu()
+                self.hideContextMenu()
                 self.selection.selectNone()
                 self.disableSelectionPanGesture()
             }
