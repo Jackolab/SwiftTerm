@@ -16,6 +16,10 @@ final class ContextMenuDelegate: NSObject, UIEditMenuInteractionDelegate {
     private var shown: NSObject?
     var isVisible: Bool { shown != nil }
 
+    func forget() {
+        shown = nil
+    }
+
     init(view: TerminalView) {
         self.view = view
     }

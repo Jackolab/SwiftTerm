@@ -397,6 +397,11 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
         didFinishSetup = true
     }
 
+    open override func willMove(toWindow newWindow: UIWindow?) {
+        if newWindow == nil { hideContextMenu() }
+        super.willMove(toWindow: newWindow)
+    }
+
     open override func didMoveToWindow() {
         super.didMoveToWindow()
         updateTextBlinkLifecycle()
@@ -873,6 +878,9 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     /// Takes this view's context menu off the screen.
     public func hideContextMenu() {
         if #available(iOS 16.0, visionOS 1.0, *) {
+            // UIKit may never report the close, so it must not decide
+            // when the menu stops counting as visible.
+            (editMenuDelegateStorage as? ContextMenuDelegate)?.forget()
             (editMenuInteractionStorage as? UIEditMenuInteraction)?.dismissMenu()
         } else {
             UIMenuController.shared.hideMenu()
