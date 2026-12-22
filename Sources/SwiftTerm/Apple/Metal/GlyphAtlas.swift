@@ -209,7 +209,8 @@ final class GlyphAtlas {
     }
 
     func write(region: AtlasRegion, pixels: [UInt8], width: Int, height: Int) {
-        guard width == region.width, height == region.height else {
+        guard width == region.width, height == region.height,
+              pixels.count >= width * height * 4 else {
             return
         }
         let atlasStride = size * bytesPerPixel
