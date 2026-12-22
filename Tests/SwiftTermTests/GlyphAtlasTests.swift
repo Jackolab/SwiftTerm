@@ -162,6 +162,31 @@ struct GlyphAtlasTests {
         #expect(atlas.ensureRegion(width: 8, height: 8) != nil)
     }
 
+    /// Too few pixels for the size: the glyph is skipped and the atlas keeps
+    /// what it had, instead of copying memory past the end of the array.
+    @Test(arguments: [GlyphAtlasFormat.bgra, .grayscale])
+    func shortPixelsAreSkipped(format: GlyphAtlasFormat) throws {
+        let atlas = makeAtlas(size: 256, maxSize: 256, format: format)
+        let region = try #require(atlas.ensureRegion(width: 8, height: 8))
+        let pixels = makePixels(width: 8, height: 8, seed: 7)
+        atlas.write(region: region, pixels: pixels, width: 8, height: 8)
+        let before = textureBytes(atlas, format)
+        #expect(before.contains { $0 != 0 }, "setup: the first glyph was written")
+        atlas.write(region: region, pixels: Array(makePixels(width: 8, height: 8, seed: 90).dropLast()),
+                    width: 8, height: 8)
+        #expect(textureBytes(atlas, format) == before)
+    }
+
+    private func textureBytes(_ atlas: GlyphAtlas, _ format: GlyphAtlasFormat) -> [UInt8] {
+        let stride = atlas.size * format.bytesPerPixel
+        var bytes = [UInt8](repeating: 0, count: stride * atlas.size)
+        bytes.withUnsafeMutableBytes {
+            atlas.texture.getBytes($0.baseAddress!, bytesPerRow: stride,
+                                   from: MTLRegionMake2D(0, 0, atlas.size, atlas.size), mipmapLevel: 0)
+        }
+        return bytes
+    }
+
     /// A Swift array stops the process here; the atlas must fall back.
     @Test func refusedMemoryReturnsNil() {
         #expect(AtlasBytes(count: Int.max / 2) == nil)
