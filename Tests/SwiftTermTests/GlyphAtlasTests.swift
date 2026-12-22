@@ -162,6 +162,11 @@ struct GlyphAtlasTests {
         #expect(atlas.ensureRegion(width: 8, height: 8) != nil)
     }
 
+    /// A Swift array stops the process here; the atlas must fall back.
+    @Test func refusedMemoryReturnsNil() {
+        #expect(AtlasBytes(count: Int.max / 2) == nil)
+    }
+
     @Test func recommendedMaxSizeWithinDeviceLimits() {
         let deviceMax = GlyphAtlas.maxTextureDimension(of: device)
         #expect(deviceMax >= 8192)
