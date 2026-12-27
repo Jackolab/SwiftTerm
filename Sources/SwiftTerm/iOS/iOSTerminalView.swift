@@ -423,6 +423,7 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     }
 
     deinit {
+        link?.invalidate()
         stopTextBlinking()
     }
 
@@ -686,9 +687,20 @@ open class TerminalView: UIScrollView, UITextInputTraits, UIKeyInput, UIScrollVi
     }
 #endif
 
+    /// A display link holds its target until it is invalidated, so the
+    /// target holds the view weakly: a view whose owner never calls
+    /// `updateUiClosed()` still leaves memory.
+    private final class DisplayLinkTarget: NSObject {
+        private weak var view: TerminalView?
+
+        init(_ view: TerminalView) { self.view = view }
+
+        @objc func step(_ link: CADisplayLink) { view?.step(displaylink: link) }
+    }
+
     func setupDisplayUpdates ()
     {
-        link = CADisplayLink(target: self, selector: #selector(step))
+        link = CADisplayLink(target: DisplayLinkTarget(self), selector: #selector(DisplayLinkTarget.step))
             
         link.add(to: .current, forMode: .default)
         suspendDisplayUpdates()

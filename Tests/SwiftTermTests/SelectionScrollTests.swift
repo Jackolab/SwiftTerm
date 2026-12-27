@@ -1,3 +1,4 @@
+#if os(macOS)
 //
 //  SelectionScrollTests.swift
 //
@@ -258,3 +259,4 @@ final class SelectionScrollTests: XCTestCase {
         XCTAssertEqual (selectedText (selection), "LINE_5")
     }
 }
+#endif

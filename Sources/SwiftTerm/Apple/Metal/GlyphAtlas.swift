@@ -51,6 +51,46 @@ enum GlyphAtlasFormat {
     }
 }
 
+/// The atlas's shadow copy, zeroed. A Swift array stops the process when
+/// the system refuses its memory; this init returns nil instead, so the
+/// terminal can draw with CoreGraphics.
+final class AtlasBytes {
+    let count: Int
+    private let base: UnsafeMutableRawPointer
+
+    init?(count: Int) {
+        guard count > 0, let base = calloc(count, 1) else { return nil }
+        self.count = count
+        self.base = base
+    }
+
+    deinit { free(base) }
+
+    subscript(offset: Int) -> UInt8 {
+        get {
+            precondition(offset >= 0 && offset < count)
+            return base.load(fromByteOffset: offset, as: UInt8.self)
+        }
+        set {
+            precondition(offset >= 0 && offset < count)
+            base.storeBytes(of: newValue, toByteOffset: offset, as: UInt8.self)
+        }
+    }
+
+    func copy(_ source: Slice<UnsafeRawBufferPointer>, to offset: Int) {
+        precondition(offset >= 0 && source.count <= count - offset)
+        let bytes = UnsafeRawBufferPointer(rebasing: source)
+        guard let from = bytes.baseAddress else { return }
+        (base + offset).copyMemory(from: from, byteCount: bytes.count)
+    }
+
+    func clear() { memset(base, 0, count) }
+
+    func withUnsafeBytes<R>(_ body: (UnsafeRawBufferPointer) throws -> R) rethrows -> R {
+        try body(UnsafeRawBufferPointer(start: base, count: count))
+    }
+}
+
 final class GlyphAtlas {
     private static let glyphPadding = 1
     static let log = Logger(subsystem: "org.tirania.SwiftTerm", category: "MetalAtlas")
@@ -61,7 +101,7 @@ final class GlyphAtlas {
     private let maxSize: Int
     private(set) var size: Int
     private(set) var texture: MTLTexture
-    private var data: [UInt8]
+    private var data: AtlasBytes
     private var nextX = 0
     private var nextY = 0
     private var rowHeight = 0
@@ -116,8 +156,12 @@ final class GlyphAtlas {
         guard let texture = GlyphAtlas.makeTexture(device: device, size: self.size, format: format) else {
             return nil
         }
+        guard let data = AtlasBytes(count: self.size * self.size * bytesPerPixel) else {
+            Self.log.error("glyph atlas (\(format.label, privacy: .public)) of size \(clampedMin) failed: memory refused")
+            return nil
+        }
         self.texture = texture
-        self.data = Array(repeating: UInt8(0), count: self.size * self.size * bytesPerPixel)
+        self.data = data
     }
 
     func ensureRegion(width: Int, height: Int) -> AtlasRegion? {
@@ -165,7 +209,8 @@ final class GlyphAtlas {
     }
 
     func write(region: AtlasRegion, pixels: [UInt8], width: Int, height: Int) {
-        guard width == region.width, height == region.height else {
+        guard width == region.width, height == region.height,
+              pixels.count >= width * height * 4 else {
             return
         }
         let atlasStride = size * bytesPerPixel
@@ -189,7 +234,7 @@ final class GlyphAtlas {
             let dstOffset = ((region.y + row) * atlasStride) + (region.x * bytesPerPixel)
             switch format {
             case .bgra:
-                data[dstOffset..<dstOffset + srcStride] = pixels[srcOffset..<srcOffset + srcStride]
+                pixels.withUnsafeBytes { data.copy($0[srcOffset..<srcOffset + srcStride], to: dstOffset) }
             case .grayscale:
                 for col in 0..<width {
                     data[dstOffset + col] = pixels[srcOffset + col * 4 + 3]
@@ -290,17 +335,19 @@ final class GlyphAtlas {
             return
         }
         Self.log.info("glyph atlas (\(self.format.label, privacy: .public)) grow: \(self.size) -> \(newSize)")
-        let newData = Array(repeating: UInt8(0), count: newSize * newSize * bytesPerPixel)
-        var updatedData = newData
+        guard let newData = AtlasBytes(count: newSize * newSize * bytesPerPixel) else {
+            Self.log.error("glyph atlas (\(self.format.label, privacy: .public)) grow to \(newSize) failed: memory refused")
+            return
+        }
         let oldStride = size * bytesPerPixel
         let newStride = newSize * bytesPerPixel
         for row in 0..<size {
             let srcOffset = row * oldStride
             let dstOffset = row * newStride
-            updatedData[dstOffset..<dstOffset + oldStride] = data[srcOffset..<srcOffset + oldStride]
+            data.withUnsafeBytes { newData.copy($0[srcOffset..<srcOffset + oldStride], to: dstOffset) }
         }
         size = newSize
-        data = updatedData
+        data = newData
         texture = newTexture
         // Capacity actually increased: re-arm the overflow diagnostics so a
         // later, genuinely-new overflow episode is logged once more.
@@ -318,7 +365,7 @@ final class GlyphAtlas {
         nextX = 0
         nextY = 0
         rowHeight = 0
-        data = Array(repeating: UInt8(0), count: size * size * bytesPerPixel)
+        data.clear()
         data.withUnsafeBytes { raw in
             texture.replace(region: MTLRegionMake2D(0, 0, size, size),
                             mipmapLevel: 0,
